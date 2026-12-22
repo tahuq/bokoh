@@ -1,97 +1,75 @@
-# bokoh
+# hejug
 
-bokoh validates file paths for trailing dot and reports problems in a stable, sortable format.
+hejug is a troubleshooter for the shell's lookup order, identifying the program a name resolves to and the flaws in `$PATH`.
 
-Trailing dot checks for file paths (python, single file, no dependencies)
+## Which python is this
 
+Several installers each add a folder to the front, so whichever initialised last takes precedence. Upgrading then appears to do nothing. Standard lookup commands report the winner without explaining how it got there.
 
-## Documentation
-
-- [Usage guide](./USAGE.md): commands, flags and exit codes
-- [Design notes](./DESIGN.md): scope and the decisions behind the output format
-- [FAQ](./FAQ.md): common questions about trailing dot
-- [Changelog](./CHANGELOG.md): what changed in each release
-- [Examples](./EXAMPLES.md): sample inputs and the reports they produce
-- [Releases](https://github.com/tahuq/bokoh/releases) and [wiki](https://github.com/tahuq/bokoh/wiki)
-
-## The problem
-
-Reserved names like CON and NUL cannot be files on Windows. That alone justifies a check. Add the fact that Unicode file names may be stored in NFC or NFD depending on the OS.
-
-## Quick start
+## Usage
 
 ```sh
-python -m bokoh sample.path
+hejug git
+hejug --doctor --shell bash
+hejug --trace ruby
 ```
 
-From code:
+A bare name shows all candidates, best first, with versions and link destinations.
 
-```python
-from main import run
+## Doctor
 
-code = run(["--apply", "sample.path"])
-raise SystemExit(code)
-```
+- Entries that do not exist or are not directories.
+- Directories listed twice.
+- A blank segment, silently equivalent to `.`.
+- World writable locations outranking system binaries.
+- Relative paths.
 
-Returns 0 if nothing was found, 1 if any check failed, 2 if the input could not be read.
+A trailing colon is worth fixing quickly, since it allows a planted script in the working folder to be executed by name.
 
-## Checks
+## Finding the culprit
 
-- Windows accepts both slashes but some APIs only one.
-- Path length limits differ between systems and APIs.
-- Case-insensitive file systems make Readme.md and README.md collide.
-- Symlinks can make two different paths point to one file.
+The trace mode launches an instrumented shell and attributes every segment to the file and line that introduced it. This turns an afternoon of commenting out lines into one command. Because it runs your startup files, anything they do happens again, which the tool states before proceeding.
 
-## Setup
+## Shell definitions
 
-```sh
-pip install git+https://github.com/tahuq/bokoh
-```
+A binary on disk is irrelevant if the shell has an alias or function of the same name. hejug asks an interactive shell and reports those first, along with stale entries in the shell's command hash table. `hash -r` clears the latter.
 
-Zero dependencies; requires Python 3.10 or newer.
+## Cron and services
 
-## Command-line options
+Scheduled jobs get a much shorter path than your terminal, which is why a script works by hand and fails at night. `--as cron` shows what would be found with that environment.
 
-| Option | Effect |
-|---|---|
-| `--from-stdin` | take input on standard input |
-| `--json` | emit a JSON array of findings |
-| `--apply` | write fixes to a new file |
-| `--no-output` | only the exit status matters |
+## Suggested fix
 
-## Not supported
+The doctor can print a cleaned value preserving the order of valid entries. It does not edit dotfiles, since the correct place for the change depends on your shell and habits.
 
-Pathological inputs may be slow; correctness wins.
+## Process result
 
-## Reporting issues
+Clean gives zero, warnings one and an unresolved name two.
 
-Please paste the exact input; most bugs are edge cases.
+## Portability
 
-## Reference
+It works with bash, zsh and fish on Linux and macOS. For fish, segments are treated as array items.
 
-Reserved names like CON and NUL cannot be files on Windows. Unicode file names may be stored in NFC or NFD depending on the OS. Windows accepts both slashes but some APIs only one. Path length limits differ between systems and APIs. Case-insensitive file systems make Readme.md and README.md collide. Symlinks can make two different paths point to one file.
+## Installing
 
-## Example run
+Copy the single script to a directory that is, ideally, already on the path, or run it by its full location when the path itself is what you are repairing.
 
-```
-[FIXABLE] bokoh path=1 reserved names like CON and NUL cannot be files on Windows
-[WARN] bokoh path=2 Unicode file names may be stored in NFC or NFD depending on 
-[OK] bokoh path=3 Windows accepts both slashes but some APIs only one
-[WARN] bokoh path=4 path length limits differ between systems and APIs
-```
+## Comparing machines
 
-## How it is tested
+`--export` writes the ordered list of directories and the resolved version of common tools to a file, and `--compare` shows how another machine differs. This settles the usual argument about why something builds on one laptop only.
 
-Tests run every check against small inputs and compare the result with a golden file. Regressions get a new golden file.
+## Containers
 
-## Principles
+Inside a container the path is set by the image and the entrypoint, not by your profile, and login files are often not read at all. hejug notes when it is running in one and skips advice about shell startup files.
 
-Stable ordering of results. Everything is a command-line option. Results on stdout, errors on stderr.
+## Slow segments
 
-## Releases
+Very long lists with directories on network mounts slow every command that is not already cached. The doctor times each entry and names the slow ones.
 
-- 0.1.0 published as a GitHub release.
+## Windows
 
-## Scope
+PowerShell and cmd follow other conventions that this program does not model.
 
-bokoh only handles trailing dot for file paths. Anything outside that, such as converting formats or fixing unrelated problems, is left to other tools so the output stays small and predictable.
+## Spaces in names
+
+Awkward folder names are quoted in the listing, leaving no doubt where one segment ends.
